@@ -1,0 +1,30 @@
+# Analytics receiver: Caddy streams its JSON access log to analytics:9000
+# (log tap in the Caddyfile). It has to be on the same docker network as the proxy.
+#
+# Server:  docker compose up -d --build        (network `homelab` already exists there)
+# Local:   docker network create homelab && docker compose up -d --build
+services:
+  analytics:
+    build:
+      context: ./src/com
+      dockerfile: dockerfile
+    container_name: analytics
+    restart: unless-stopped
+    environment:
+      PYTHONUNBUFFERED: "1"
+    ports:
+      - "127.0.0.1:9000:9000"
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import socket; socket.create_connection(('127.0.0.1', 9000), 2).close()"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    networks:
+      homelab:
+        aliases:
+          - analytics
+
+networks:
+  homelab:
+    external: true
+    name: homelab

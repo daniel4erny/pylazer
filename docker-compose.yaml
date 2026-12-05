@@ -3,6 +3,7 @@
 #
 # Server:  docker compose up -d --build        (network `homelab` already exists there)
 # Local:   docker network create homelab && docker compose up -d --build
+#          (change the web port IP to 127.0.0.1 when running locally)
 services:
   analytics:
     build:
@@ -39,9 +40,9 @@ services:
     volumes:
       - web-data:/data
     ports:
-      # Only this service is published. 127.0.0.1 = reachable from the host only.
-      # Use "8091:8000" if it should be reachable from your LAN.
-      - "127.0.0.1:8092:8000"
+      # Only this service is published, and only on the server's Tailscale IP:
+      # reachable from the tailnet, not from the LAN or the internet.
+      - "100.123.15.21:8092:8000"
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
       interval: 10s

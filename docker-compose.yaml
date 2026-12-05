@@ -41,7 +41,7 @@ services:
     ports:
       # Only this service is published. 127.0.0.1 = reachable from the host only.
       # Use "8091:8000" if it should be reachable from your LAN.
-      - "127.0.0.1:8091:8000"
+      - "127.0.0.1:8092:8000"
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
       interval: 10s

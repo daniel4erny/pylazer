@@ -34,6 +34,10 @@ services:
       dockerfile: dockerfile
     container_name: web
     restart: unless-stopped
+    environment:
+      DB_PATH: /data/events.db
+    volumes:
+      - web-data:/data
     ports:
       # Only this service is published. 127.0.0.1 = reachable from the host only.
       # Use "8091:8000" if it should be reachable from your LAN.
@@ -47,6 +51,9 @@ services:
       homelab:
         aliases:
           - web
+
+volumes:
+  web-data:
 
 networks:
   homelab:

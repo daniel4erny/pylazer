@@ -12,17 +12,41 @@ services:
     restart: unless-stopped
     environment:
       PYTHONUNBUFFERED: "1"
-    ports:
-      - "127.0.0.1:9000:9000"
+      WEB_URL: http://web:8000
+    # No published port: Caddy reaches it as analytics:9000 on the homelab network.
+    # If Caddy runs outside Docker, add: "127.0.0.1:9000:9000"
     healthcheck:
       test: ["CMD", "python3", "-c", "import socket; socket.create_connection(('127.0.0.1', 9000), 2).close()"]
       interval: 30s
       timeout: 5s
       retries: 3
+    depends_on:
+      web:
+        condition: service_healthy
     networks:
       homelab:
         aliases:
           - analytics
+
+  web:
+    build:
+      context: ./src/web
+      dockerfile: dockerfile
+    container_name: web
+    restart: unless-stopped
+    ports:
+      # Only this service is published. 127.0.0.1 = reachable from the host only.
+      # Use "8091:8000" if it should be reachable from your LAN.
+      - "127.0.0.1:8091:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    networks:
+      homelab:
+        aliases:
+          - web
 
 networks:
   homelab:

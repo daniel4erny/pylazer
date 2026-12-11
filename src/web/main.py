@@ -74,7 +74,7 @@ def create_event(data: dict) -> dict:
     return {"ok": True}
 
 
-@app.get("/api/events")
+@app.get("/api/events/all")
 def list_events() -> list[dict]:
     return query("SELECT * FROM events ORDER BY id")
 
@@ -84,3 +84,7 @@ def len_events() -> int:
         cursor = db.cursor()
         count = count = cursor.execute("SELECT COUNT(*) FROM events").fetchone()[0]
     return count
+
+@app.get("/api/events")
+def last_hundred() -> list[dict]:
+    return query("select * from my_table order by rowid desc LIMIT 100")

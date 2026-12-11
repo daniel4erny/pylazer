@@ -68,7 +68,7 @@ def health() -> dict:
     return {"ok": True}
 
 
-@app.post("/events", status_code=201)
+@app.post("/api/events", status_code=201)
 def create_event(data: dict) -> dict:
     save_event(data)
     return {"ok": True}
@@ -87,4 +87,4 @@ def len_events() -> int:
 
 @app.get("/api/events")
 def last_hundred() -> list[dict]:
-    return query("select * from my_table order by rowid desc LIMIT 100")
+    return query("select * from events order by rowid desc LIMIT 100")

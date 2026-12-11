@@ -42,7 +42,7 @@ services:
     ports:
       # Only this service is published, and only on the server's Tailscale IP:
       # reachable from the tailnet, not from the LAN or the internet.
-      - "100.123.15.21:8092:8000"
+      - "${BIND_IP:-100.123.15.21}:8092:8000"
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
       interval: 10s

@@ -3,8 +3,9 @@ import os
 import sqlite3
 from contextlib import closing
 from datetime import datetime, timezone
+from typing import Any
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 
 DB_PATH = os.getenv("DB_PATH", "events.db")
 
@@ -43,11 +44,11 @@ CREATE TABLE IF NOT EXISTS events (
 """)
 
 
-def save_event(data: dict) -> None:
+def save_event(data: dict[str, Any]) -> None:
     request = data.get("request") or {}
     headers = request.get("headers") or {}
 
-    row = {"received_at": datetime.now(timezone.utc).isoformat()}
+    row: dict[str, Any] = {"received_at": datetime.now(timezone.utc).isoformat()}
     for key in ("ts", "level", "logger", "msg", "status", "size", "bytes_read", "duration"):
         row[key] = data.get(key)
     for key in ("remote_ip", "client_ip", "proto", "method", "host", "uri"):
@@ -73,6 +74,13 @@ def create_event(data: dict) -> dict:
     return {"ok": True}
 
 
-@app.get("/events")
+@app.get("/api/events")
 def list_events() -> list[dict]:
     return query("SELECT * FROM events ORDER BY id")
+
+@app.get("/api/lenght")
+def len_events() -> int:
+    with closing(sqlite3.connect(DB_PATH)) as db:
+        cursor = db.cursor()
+        count = count = cursor.execute("SELECT COUNT(*) FROM events").fetchone()[0]
+    return count

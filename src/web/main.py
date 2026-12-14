@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from fastapi import FastAPI, HTTPException
+from fastapi.responses import FileResponse
 
 DB_PATH = os.getenv("DB_PATH", "events.db")
 
@@ -68,7 +69,7 @@ def health() -> dict:
     return {"ok": True}
 
 
-@app.post("/api/events", status_code=201)
+@app.post("/api/events", status_code=201) #DO NOT CHANGE EVER NEVER
 def create_event(data: dict) -> dict:
     save_event(data)
     return {"ok": True}
@@ -88,3 +89,39 @@ def len_events() -> int:
 @app.get("/api/events")
 def last_hundred() -> list[dict]:
     return query("select * from events order by rowid desc LIMIT 100")
+
+
+@app.get("/", include_in_schema=False)
+def dashboard() -> FileResponse:
+    return FileResponse(os.path.join(os.path.dirname(__file__), "index.html"))
+
+
+@app.get("/api/stats")
+def stats(tz: int = 0) -> dict:
+    """Aggregates for the dashboard. tz = browser's UTC offset in minutes, so "today" is local."""
+    p = {"mod": f"{int(tz):+d} minutes"}
+    t = "datetime(received_at, :mod)"
+    today = f"date({t}) = date('now', :mod)"
+    return {
+        "summary": query(f"""
+            SELECT COUNT(*) AS requests,
+                   COUNT(DISTINCT client_ip) AS visitors,
+                   ROUND(AVG(duration) * 1000, 1) AS avg_ms,
+                   COALESCE(SUM(size), 0) AS bytes,
+                   SUM(status >= 400) AS errors
+            FROM events WHERE {today}""", p)[0],
+        "total": query("SELECT COUNT(*) AS n FROM events")[0]["n"],
+        "urls": query(f"""
+            SELECT host || uri AS url, COUNT(*) AS n FROM events WHERE {today}
+            GROUP BY url ORDER BY n DESC LIMIT 12""", p),
+        "hosts": query(f"""
+            SELECT host, COUNT(*) AS n FROM events WHERE {today}
+            GROUP BY host ORDER BY n DESC LIMIT 8""", p),
+        "statuses": query(f"""
+            SELECT (status / 100) || 'xx' AS status, COUNT(*) AS n FROM events WHERE {today}
+            GROUP BY 1 ORDER BY 1""", p),
+        "grid": query(f"""
+            SELECT date({t}) AS day, CAST(strftime('%H', {t}) AS INTEGER) AS hour, COUNT(*) AS n
+            FROM events WHERE date({t}) >= date('now', :mod, '-6 days')
+            GROUP BY day, hour""", p),
+    }

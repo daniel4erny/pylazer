@@ -5,7 +5,8 @@ import os
 import httpx
 
 WEB_URL = os.getenv("WEB_URL", "http://localhost:8000")
-EVENTS_URL = f"{WEB_URL.rstrip('/')}/events"
+EVENTS_PATH = os.getenv("EVENTS_PATH", "/api/events")
+EVENTS_URL = f"{WEB_URL.rstrip('/')}{EVENTS_PATH}"
 
 
 async def handle(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:

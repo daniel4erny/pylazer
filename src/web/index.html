@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>pylazer · traffic</title>
+<script src="https://cdn.jsdelivr.net/npm/echarts@5/dist/echarts.min.js"></script>
+<style>
+  :root { --bg:#07080d; --panel:rgba(255,255,255,.035); --line:rgba(255,255,255,.08); --text:#e7e9f3; --dim:#8a8fa8; --accent:#7c5cff; --accent2:#22d3ee; }
+  * { box-sizing:border-box; margin:0 }
+  body { background:radial-gradient(1200px 600px at 70% -10%, #1d1547 0%, transparent 60%), radial-gradient(900px 500px at -10% 110%, #08323d 0%, transparent 60%), var(--bg);
+         color:var(--text); font:14px/1.4 "JetBrains Mono", ui-monospace, monospace; min-height:100vh; padding:28px }
+  header { display:flex; align-items:baseline; justify-content:space-between; margin-bottom:22px }
+  h1 { font-size:20px; letter-spacing:.08em; text-transform:uppercase }
+  h1 span { color:var(--accent) }
+  #updated { color:var(--dim); font-size:12px }
+  .grid { display:grid; grid-template-columns:repeat(12, 1fr); gap:16px }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:16px; padding:18px; backdrop-filter:blur(8px) }
+  .card h2 { font-size:11px; font-weight:500; color:var(--dim); text-transform:uppercase; letter-spacing:.12em; margin-bottom:10px }
+  .kpi { grid-column:span 2 }
+  .kpi .v { font-size:30px; font-weight:700; background:linear-gradient(90deg, #fff, #b9a8ff); -webkit-background-clip:text; color:transparent }
+  .kpi.hero { grid-column:span 4; border-color:rgba(124,92,255,.45); box-shadow:0 0 60px -20px var(--accent) }
+  .kpi.hero .v { font-size:56px; background:linear-gradient(90deg, var(--accent2), var(--accent)); -webkit-background-clip:text }
+  .wide { grid-column:span 8 } .side { grid-column:span 4 } .half { grid-column:span 6 }
+  .chart { height:440px } .chart.sm { height:320px }
+  @media (max-width:1000px) { .kpi, .kpi.hero { grid-column:span 6 } .wide, .side, .half { grid-column:span 12 } }
+</style>
+</head>
+<body>
+<header><h1>pylazer <span>// traffic</span></h1><div id="updated">načítám…</div></header>
+<div class="grid">
+  <div class="card kpi hero"><h2>Requesty dnes</h2><div class="v" id="k-requests">–</div></div>
+  <div class="card kpi"><h2>Návštěvníci (IP)</h2><div class="v" id="k-visitors">–</div></div>
+  <div class="card kpi"><h2>Průměrná odezva</h2><div class="v" id="k-ms">–</div></div>
+  <div class="card kpi"><h2>Přeneseno</h2><div class="v" id="k-bytes">–</div></div>
+  <div class="card kpi"><h2>Chyby 4xx/5xx</h2><div class="v" id="k-errors">–</div></div>
+
+  <div class="card wide"><h2>Posledních 7 dní × hodina</h2><div class="chart" id="c-heat"></div></div>
+  <div class="card side"><h2>Status kódy dnes</h2><div class="chart" id="c-status"></div></div>
+
+  <div class="card half"><h2>Top URL dnes</h2><div class="chart sm" id="c-urls"></div></div>
+  <div class="card half"><h2>Domény dnes</h2><div class="chart sm" id="c-hosts"></div></div>
+</div>
+
+<script>
+const C = id => echarts.init(document.getElementById(id), null, { renderer: 'canvas' });
+const charts = { heat: C('c-heat'), status: C('c-status'), urls: C('c-urls'), hosts: C('c-hosts') };
+addEventListener('resize', () => Object.values(charts).forEach(c => c.resize()));
+
+const dim = '#8a8fa8', line = 'rgba(255,255,255,.08)';
+const fmtBytes = b => { const u = ['B','KB','MB','GB','TB']; let i = 0; while (b >= 1024 && i < 4) { b /= 1024; i++; } return b.toFixed(i ? 1 : 0) + ' ' + u[i]; };
+const grad = (a, b) => new echarts.graphic.LinearGradient(0, 0, 1, 0, [{ offset: 0, color: a }, { offset: 1, color: b }]);
+const tooltip = { backgroundColor: '#11131d', borderColor: line, textStyle: { color: '#e7e9f3', fontFamily: 'monospace' } };
+
+function hbar(chart, rows, label, colors) {
+  rows = rows.slice().reverse();
+  chart.setOption({
+    tooltip: { ...tooltip, trigger: 'axis', axisPointer: { type: 'none' } },
+    grid: { left: 8, right: 40, top: 4, bottom: 4, containLabel: true },
+    xAxis: { type: 'value', show: false },
+    yAxis: { type: 'category', data: rows.map(r => r[label]), axisLine: { show: false }, axisTick: { show: false },
+             axisLabel: { color: dim, fontFamily: 'monospace', width: 260, overflow: 'truncate' } },
+    series: [{ type: 'bar', data: rows.map(r => r.n), barWidth: '60%', label: { show: true, position: 'right', color: '#e7e9f3' },
+               itemStyle: { borderRadius: [0, 6, 6, 0], color: grad(...colors) } }],
+  }, true);
+}
+
+async function load() {
+  const s = await (await fetch('/api/stats?tz=' + -new Date().getTimezoneOffset())).json();
+  const k = s.summary;
+  document.getElementById('k-requests').textContent = (k.requests || 0).toLocaleString('cs');
+  document.getElementById('k-visitors').textContent = (k.visitors || 0).toLocaleString('cs');
+  document.getElementById('k-ms').textContent = k.avg_ms == null ? '–' : k.avg_ms + ' ms';
+  document.getElementById('k-bytes').textContent = fmtBytes(k.bytes || 0);
+  document.getElementById('k-errors').textContent = (k.errors || 0).toLocaleString('cs');
+  document.getElementById('updated').textContent = `celkem ${s.total.toLocaleString('cs')} eventů · aktualizováno ${new Date().toLocaleTimeString('cs')}`;
+
+  // heatmap: last 7 days × 24 hours
+  const days = [...Array(7)].map((_, i) => { const d = new Date(); d.setDate(d.getDate() - 6 + i); return d.toLocaleDateString('sv'); });
+  const max = Math.max(1, ...s.grid.map(g => g.n));
+  const data = s.grid.filter(g => days.includes(g.day)).map(g => [g.hour, days.indexOf(g.day), g.n]);
+  charts.heat.setOption({
+    tooltip: { ...tooltip, formatter: p => `${days[p.value[1]]} ${p.value[0]}:00 → <b>${p.value[2]}</b> req` },
+    grid: { left: 8, right: 8, top: 8, bottom: 56, containLabel: true },
+    xAxis: { type: 'category', data: [...Array(24).keys()].map(h => h + 'h'), splitArea: { show: false },
+             axisLine: { show: false }, axisTick: { show: false }, axisLabel: { color: dim } },
+    yAxis: { type: 'category', data: days.map(d => new Date(d).toLocaleDateString('cs', { weekday: 'short', day: 'numeric', month: 'numeric' })),
+             axisLine: { show: false }, axisTick: { show: false }, axisLabel: { color: dim } },
+    visualMap: { min: 0, max, calculable: true, orient: 'horizontal', left: 'center', bottom: 0, itemHeight: 220,
+                 textStyle: { color: dim }, inRange: { color: ['#141a2e', '#1e3a8a', '#22d3ee', '#7c5cff', '#f472b6'] } },
+    series: [{ type: 'heatmap', data, itemStyle: { borderColor: '#07080d', borderWidth: 3, borderRadius: 6 },
+               emphasis: { itemStyle: { borderColor: '#fff', borderWidth: 1 } } }],
+  }, true);
+
+  const statusColor = { '2xx': '#22d3ee', '3xx': '#7c5cff', '4xx': '#fbbf24', '5xx': '#f43f5e' };
+  charts.status.setOption({
+    tooltip: { ...tooltip, trigger: 'item' },
+    legend: { bottom: 0, textStyle: { color: dim } },
+    series: [{ type: 'pie', radius: ['52%', '78%'], center: ['50%', '45%'], padAngle: 3, itemStyle: { borderRadius: 8 },
+               label: { color: '#e7e9f3', formatter: '{b}\n{c}' },
+               data: s.statuses.map(r => ({ name: r.status, value: r.n, itemStyle: { color: statusColor[r.status] || dim } })) }],
+  }, true);
+
+  hbar(charts.urls, s.urls, 'url', ['#1e3a8a', '#22d3ee']);
+  hbar(charts.hosts, s.hosts, 'host', ['#3b1d8f', '#7c5cff']);
+}
+
+load().catch(e => document.getElementById('updated').textContent = 'chyba: ' + e);
+setInterval(() => load().catch(() => {}), 30000);
+</script>
+</body>
+</html>
